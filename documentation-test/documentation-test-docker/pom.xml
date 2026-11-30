@@ -25,7 +25,7 @@
   <parent>
     <groupId>org.xwiki.contrib.documentation</groupId>
     <artifactId>documentation-test</artifactId>
-    <version>1.15-SNAPSHOT</version>
+    <version>1.23-SNAPSHOT</version>
   </parent>
   <artifactId>documentation-test-docker</artifactId>
   <name>Documentation Application - Tests - Functional Tests</name>
@@ -38,18 +38,10 @@
     <xwiki.surefire.captureconsole.skip>true</xwiki.surefire.captureconsole.skip>
   </properties>
   <dependencies>
-    <!-- The Documentation Application UI, installed as a runtime extension in the test wiki. It pulls in the
-         documentation-api JAR (manager, event listener, script service) and registers the classes, sheets, templates,
-         providers, macros and UI extension points. -->
-    <dependency>
-      <groupId>org.xwiki.contrib.documentation</groupId>
-      <artifactId>documentation-ui</artifactId>
-      <version>${project.version}</version>
-      <type>xar</type>
-      <scope>runtime</scope>
-    </dependency>
-    <!-- The XWiki.org-specific UI, installed as a runtime extension. It pulls in the documentation-xwikiorg-api JAR
-         which registers the concrete documentation checks (syntax, image macro, alt, gallery, ...). -->
+    <!-- The XWiki.org-specific UI, installed as a runtime extension in the test wiki. It pulls in the
+         documentation-xwikiorg-api JAR, which registers the concrete documentation checks (syntax, image macro, alt,
+         gallery, ...), and the generic documentation-ui XAR, which registers the classes, sheets, templates, providers,
+         macros and UI extension points. Depending only on it verifies that installing it brings everything needed. -->
     <dependency>
       <groupId>org.xwiki.contrib.documentation</groupId>
       <artifactId>documentation-xwikiorg-ui</artifactId>
@@ -65,6 +57,20 @@
       <groupId>org.xwiki.contrib.documentation</groupId>
       <artifactId>documentation-test-pageobjects</artifactId>
       <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- To set the documentation configuration from its Administration section. -->
+    <dependency>
+      <groupId>org.xwiki.platform</groupId>
+      <artifactId>xwiki-platform-administration-test-pageobjects</artifactId>
+      <version>${platform.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- To wait for the indexing of the backlinks listing the pages using a content fragment. -->
+    <dependency>
+      <groupId>org.xwiki.platform</groupId>
+      <artifactId>xwiki-platform-search-test-utils</artifactId>
+      <version>${platform.version}</version>
       <scope>test</scope>
     </dependency>
     <dependency>

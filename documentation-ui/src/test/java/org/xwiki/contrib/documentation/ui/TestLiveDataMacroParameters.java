@@ -17,25 +17,48 @@
  * Software Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA
  * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
  */
- {
-  // We want all suggestions right away
-  "prHourlyLimit" : 0,
-  "prConcurrentLimit" : 0,
+package org.xwiki.contrib.documentation.ui;
 
-  // Skip Eclipse M2E special setup "dependency"
-  "ignoreDeps": ["org.eclipse.m2e:lifecycle-mapping"],
+/**
+ * Parameters of {@link TestLiveDataMacro}: the subset of the {@code liveData} macro parameters that the tests check.
+ *
+ * @version $Id$
+ */
+public class TestLiveDataMacroParameters
+{
+    private String id = "";
 
-  "packageRules": [
-    // Add the URL to the XWiki Nexus public proxy for non-Central Maven dependencies
+    private String sort = "";
+
+    /**
+     * @return the identifier of the live data
+     */
+    public String getId()
     {
-      "matchDatasources": ["maven"],
-      "registryUrls": ["https://repo1.maven.org/maven2/", "https://nexus.xwiki.org/nexus/content/repositories/public/"]
-    },
-
-    // There is always a more recent version of contrib parent or commons/rendering/platform and we don't want to upgrade just for that
-    {
-      "matchPackagePrefixes": ["org.xwiki.commons:", "org.xwiki.rendering:", "org.xwiki.platform:", "org.xwiki.enterprise:", "org.xwiki.contrib:parent-"],
-      "enabled": false
+        return this.id;
     }
-  ]
+
+    /**
+     * @param id the identifier of the live data
+     */
+    public void setId(String id)
+    {
+        this.id = id;
+    }
+
+    /**
+     * @return the properties the live data is sorted on, e.g. {@code doc.date:desc}
+     */
+    public String getSort()
+    {
+        return this.sort;
+    }
+
+    /**
+     * @param sort the properties the live data is sorted on, e.g. {@code doc.date:desc}
+     */
+    public void setSort(String sort)
+    {
+        this.sort = sort;
+    }
 }

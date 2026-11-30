@@ -25,7 +25,7 @@
   <parent>
     <groupId>org.xwiki.contrib.documentation</groupId>
     <artifactId>documentation-test</artifactId>
-    <version>1.15-SNAPSHOT</version>
+    <version>1.23-SNAPSHOT</version>
   </parent>
   <artifactId>documentation-test-pageobjects</artifactId>
   <name>Documentation Application - Tests - Page Objects</name>
@@ -35,6 +35,18 @@
     <dependency>
       <groupId>org.xwiki.platform</groupId>
       <artifactId>xwiki-platform-test-ui</artifactId>
+      <version>${platform.version}</version>
+    </dependency>
+    <!-- The Documentation Administration section page object extends the Administration section page object. -->
+    <dependency>
+      <groupId>org.xwiki.platform</groupId>
+      <artifactId>xwiki-platform-administration-test-pageobjects</artifactId>
+      <version>${platform.version}</version>
+    </dependency>
+    <!-- The Documentation Application home page lists the documentation violations in Live Data. -->
+    <dependency>
+      <groupId>org.xwiki.platform</groupId>
+      <artifactId>xwiki-platform-livedata-test-pageobjects</artifactId>
       <version>${platform.version}</version>
     </dependency>
   </dependencies>

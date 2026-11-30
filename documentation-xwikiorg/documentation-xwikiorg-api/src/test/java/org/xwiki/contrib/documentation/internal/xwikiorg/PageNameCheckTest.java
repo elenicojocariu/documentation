@@ -22,6 +22,8 @@ package org.xwiki.contrib.documentation.internal.xwikiorg;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.xwiki.contrib.documentation.DocumentationViolation;
 import org.xwiki.contrib.documentation.DocumentationViolationSeverity;
 import org.xwiki.model.reference.DocumentReference;
@@ -95,33 +97,18 @@ class PageNameCheckTest
         assertEquals(DocumentationViolationSeverity.ERROR, violations.get(0).getViolationSeverity());
     }
 
-    @Test
-    void checkWhenPageNameHasUppercase()
+    @ParameterizedTest
+    @CsvSource({
+        "GettingStarted, gettingstarted",
+        "getting.started, getting-started",
+        "présentation, presentation"
+    })
+    void checkWhenPageNameIsNotKebabCase(String pageName, String expectedName)
     {
-        List<DocumentationViolation> violations = this.check.check(documentWithPageName("GettingStarted"));
+        List<DocumentationViolation> violations = this.check.check(documentWithPageName(pageName));
 
         assertEquals(1, violations.size());
-        assertEquals("Page name: [GettingStarted], Expected: [gettingstarted]",
-            violations.get(0).getViolationContext());
-    }
-
-    @Test
-    void checkWhenPageNameHasDot()
-    {
-        List<DocumentationViolation> violations = this.check.check(documentWithPageName("getting.started"));
-
-        assertEquals(1, violations.size());
-        assertEquals("Page name: [getting.started], Expected: [getting-started]",
-            violations.get(0).getViolationContext());
-    }
-
-    @Test
-    void checkWhenPageNameHasAccentedChars()
-    {
-        List<DocumentationViolation> violations = this.check.check(documentWithPageName("présentation"));
-
-        assertEquals(1, violations.size());
-        assertEquals("Page name: [présentation], Expected: [presentation]",
+        assertEquals("Page name: [" + pageName + "], Expected: [" + expectedName + "]",
             violations.get(0).getViolationContext());
     }
 
@@ -131,8 +118,21 @@ class PageNameCheckTest
         List<DocumentationViolation> violations = this.check.check(documentWithPageName("installation-of-xwiki"));
 
         assertEquals(1, violations.size());
-        assertEquals("Page name: [installation-of-xwiki], Expected: [installation-xwiki]",
+        assertEquals("Page name should not contain English stop words (articles, conjunctions, prepositions and "
+            + "auxiliaries), which add length without adding meaning.",
+            violations.get(0).getViolationMessage());
+        assertEquals("Page name: [installation-of-xwiki], Stop words: [of], Expected: [installation-xwiki]",
             violations.get(0).getViolationContext());
+        assertEquals(DocumentationViolationSeverity.WARNING, violations.get(0).getViolationSeverity());
+    }
+
+    @Test
+    void checkWhenPageNameContainsNegationOrDirectionWord()
+    {
+        // Those words are not stop words: proposing the shorter name would invert the meaning of the page name.
+        assertEquals(0, this.check.check(documentWithPageName("cannot-restore")).size());
+        assertEquals(0, this.check.check(documentWithPageName("not-found")).size());
+        assertEquals(0, this.check.check(documentWithPageName("before-upgrade")).size());
     }
 
     @Test
@@ -150,6 +150,24 @@ class PageNameCheckTest
     }
 
     @Test
+    void checkWhenPageNameContainsHowTo()
+    {
+        List<DocumentationViolation> violations = this.check.check(documentWithPageName("how-to-install-xwiki"));
+
+        // "how" and "to" are both stop words, and together they are the "howto" reserved word.
+        assertEquals(2, violations.size());
+        assertEquals("Page name: [how-to-install-xwiki], Stop words: [how, to], Expected: [install-xwiki]",
+            violations.get(0).getViolationContext());
+        assertEquals(DocumentationViolationSeverity.WARNING, violations.get(0).getViolationSeverity());
+        assertEquals("Page name must not contain documentation-type words "
+            + "(explanation, howto, reference, tutorial).",
+            violations.get(1).getViolationMessage());
+        assertEquals("Page name: [how-to-install-xwiki], Expected: [install-xwiki]",
+            violations.get(1).getViolationContext());
+        assertEquals(DocumentationViolationSeverity.ERROR, violations.get(1).getViolationSeverity());
+    }
+
+    @Test
     void checkWhenPageNameIsReservedWordAndInvalidKebab()
     {
         // When the name is both invalid kebab and contains a reserved word, only ERROR is raised.
@@ -157,8 +175,8 @@ class PageNameCheckTest
 
         assertEquals(1, violations.size());
         assertEquals(DocumentationViolationSeverity.ERROR, violations.get(0).getViolationSeverity());
-        // Expected shows the fully clean name (reserved word "tutorial" also stripped).
-        assertEquals("Page name: [Installation Tutorial], Expected: [installation]",
+        // Expected shows the kebab-case fix only — the reserved word is a rule of its own.
+        assertEquals("Page name: [Installation Tutorial], Expected: [installation-tutorial]",
             violations.get(0).getViolationContext());
     }
 

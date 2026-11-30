@@ -19,7 +19,14 @@
  */
 package org.xwiki.contrib.documentation.test.po;
 
+import java.util.List;
+
 import org.openqa.selenium.By;
+import org.openqa.selenium.WebElement;
+import org.openqa.selenium.support.ui.ExpectedConditions;
+import org.openqa.selenium.support.ui.Select;
+import org.xwiki.livedata.test.po.LiveDataElement;
+import org.xwiki.livedata.test.po.TableLayoutElement;
 import org.xwiki.test.ui.po.ViewPage;
 
 /**
@@ -49,6 +56,16 @@ public class DocumentationViewPage extends ViewPage
      */
     private static final By TAB_CONTENT = By.id("documentationcontent");
 
+    private static final By VIOLATION_ACTIONS =
+        By.cssSelector(".documentation-validation-results .documentation-violation-actions");
+
+    private static final By FALSE_POSITIVES_TOGGLE = By.cssSelector("a[href='#documentationFalsePositives']");
+
+    private static final By FALSE_POSITIVE_ACTIONS =
+        By.cssSelector(".documentation-false-positives .documentation-violation-actions");
+
+    private static final By SUBMIT_BUTTON = By.cssSelector("button[type='submit']");
+
     private static final By ERROR_BOX = By.cssSelector("#xwikicontent .box.errormessage");
 
     private static final By WARNING_BOX = By.cssSelector("#xwikicontent .box.warningmessage");
@@ -58,6 +75,21 @@ public class DocumentationViewPage extends ViewPage
     private static final By DEPRECATION_BOX = By.cssSelector("#xwikicontent .box.deprecationNotice");
 
     private static final By RENDERING_ERROR = By.cssSelector("#xwikicontent .xwikirenderingerror");
+
+    private static final By CONTENT_IMAGE = By.cssSelector("#xwikicontent img");
+
+    private static final By CONTENT_LINK = By.cssSelector("#xwikicontent a[href]");
+
+    private static final By SUMMARY = By.cssSelector("#xwikicontent .docapp-summary");
+
+    private static final By HIGHLIGHT = By.cssSelector("#xwikicontent .cardlist > ul > li");
+
+    private static final By TABLE_OF_CONTENTS_ENTRY = By.cssSelector("#xwikicontent .floatinginfobox .wikitoc a");
+
+    /**
+     * The label of the page title column in the table of a landing page.
+     */
+    private static final String PAGE_TITLE_COLUMN = "Page Title";
 
     /**
      * @return true if the on-page "at least one error" validation box is displayed
@@ -94,6 +126,7 @@ public class DocumentationViewPage extends ViewPage
     /**
      * @return true if a macro rendering error is displayed (e.g. a standalone macro wrongly used inline)
      */
+    @Override
     public boolean hasRenderingError()
     {
         return getDriver().hasElementWithoutWaiting(RENDERING_ERROR);
@@ -121,11 +154,176 @@ public class DocumentationViewPage extends ViewPage
     }
 
     /**
+     * Marks a violation listed in the "Documentation" docextra tab as a false positive (must call
+     * {@link #openDocumentationTab()} first), and waits for the page to be reloaded.
+     *
+     * @param index the index of the violation among the reported ones, starting at 0
+     * @param reason why the violation is a false positive
+     * @return the reloaded page, with its "Documentation" docextra tab opened
+     */
+    public DocumentationViewPage markViolationAsFalsePositive(int index, String reason)
+    {
+        return markViolationAsFalsePositive(index, reason, null);
+    }
+
+    /**
+     * Marks a violation listed in the "Documentation" docextra tab as a false positive, along with the violations of
+     * the same rule in a part of the documentation (must call {@link #openDocumentationTab()} first), and waits for the
+     * page to be reloaded.
+     *
+     * @param index the index of the violation among the reported ones, starting at 0
+     * @param reason why the violation is a false positive
+     * @param scope the label of the part of the documentation in which to mark the violations of the same rule (e.g.
+     *     "This page and all the pages under it"), or {@code null} to mark the violation of the current page only
+     * @return the reloaded page, with its "Documentation" docextra tab opened
+     */
+    public DocumentationViewPage markViolationAsFalsePositive(int index, String reason, String scope)
+    {
+        WebElement actions = getDriver().findElements(VIOLATION_ACTIONS).get(index);
+        // The reason is only asked once the violation is chosen to be marked.
+        actions.findElement(By.className("documentation-violation-toggle")).click();
+        WebElement reasonInput = actions.findElement(By.name("reason"));
+        getDriver().waitUntilCondition(ExpectedConditions.visibilityOf(reasonInput));
+        reasonInput.sendKeys(reason);
+        if (scope != null) {
+            new Select(actions.findElement(By.name("scope"))).selectByVisibleText(scope);
+        }
+        return submitAndReload(actions.findElement(By.tagName("form")));
+    }
+
+    /**
+     * Reinstates a violation listed as a false positive in the "Documentation" docextra tab (must call
+     * {@link #openDocumentationTab()} first), and waits for the page to be reloaded.
+     *
+     * @param index the index of the violation among the ones marked as false positives, starting at 0
+     * @return the reloaded page, with its "Documentation" docextra tab opened
+     */
+    public DocumentationViewPage reinstateViolation(int index)
+    {
+        // The violations marked as false positives are collapsed.
+        getDriver().findElement(FALSE_POSITIVES_TOGGLE).click();
+        WebElement form = getDriver().findElements(FALSE_POSITIVE_ACTIONS).get(index).findElement(By.tagName("form"));
+        getDriver().waitUntilCondition(ExpectedConditions.visibilityOf(form));
+        return submitAndReload(form);
+    }
+
+    private DocumentationViewPage submitAndReload(WebElement form)
+    {
+        form.findElement(SUBMIT_BUTTON).click();
+        // The submission redirects to the page, with the "Documentation" docextra tab opened.
+        getDriver().waitUntilCondition(ExpectedConditions.stalenessOf(form));
+        getDriver().waitUntilElementIsVisible(TAB_CONTENT);
+        return new DocumentationViewPage();
+    }
+
+    /**
      * @return the text of the "Documentation" docextra tab content pane (must call {@link #openDocumentationTab()}
      *         first)
      */
     public String getDocumentationTabContent()
     {
         return getDriver().findElement(TAB_CONTENT).getText();
+    }
+
+    /**
+     * @return the {@code alt} attribute of the first image rendered in the page content, with its HTML entities
+     *         already decoded, or null when that image carries no {@code alt} attribute
+     */
+    public String getContentImageAlt()
+    {
+        return getDriver().findElementWithoutWaiting(CONTENT_IMAGE).getDomAttribute("alt");
+    }
+
+    /**
+     * @return the targets of the links rendered in the page content, in document order
+     */
+    public List<String> getContentLinkTargets()
+    {
+        return getDriver().findElementsWithoutWaiting(CONTENT_LINK).stream()
+            .map(link -> link.getDomAttribute("href"))
+            .toList();
+    }
+
+    /**
+     * @return the labels of the links rendered in the page content, in document order
+     */
+    public List<String> getContentLinkLabels()
+    {
+        return getDriver().findElementsWithoutWaiting(CONTENT_LINK).stream()
+            .map(WebElement::getText)
+            .toList();
+    }
+
+    /**
+     * @return the labels of the entries of the table of contents displayed at the top of the page, in document order
+     */
+    public List<String> getTableOfContentsEntries()
+    {
+        return getDriver().findElementsWithoutWaiting(TABLE_OF_CONTENTS_ENTRY).stream()
+            .map(WebElement::getText)
+            .toList();
+    }
+
+    /**
+     * @return the summary displayed as the first paragraph of the page, or an empty string when there's none
+     */
+    public String getSummary()
+    {
+        List<WebElement> summary = getDriver().findElementsWithoutWaiting(SUMMARY);
+        return summary.isEmpty() ? "" : summary.get(0).getText();
+    }
+
+    /**
+     * @return the text of each highlight card displayed in the "More" section (the title of the highlighted page and
+     *     its description, on two lines), in display order
+     */
+    public List<String> getHighlights()
+    {
+        return getDriver().findElementsWithoutWaiting(HIGHLIGHT).stream()
+            .map(WebElement::getText)
+            .toList();
+    }
+
+    /**
+     * @return the summaries listed in the "More" table of the descendant pages, in the order of its rows, once loaded
+     */
+    public List<String> getMoreSummaries()
+    {
+        return getMoreColumn("Summary");
+    }
+
+    /**
+     * @return the titles listed in the "More" table of the descendant pages, each followed by the location of its page
+     *     on a new line when it's not a child of the current page, in the order of its rows, once loaded
+     */
+    public List<String> getMoreTitles()
+    {
+        return getMoreColumn("Title");
+    }
+
+    /**
+     * Filters the table of a landing page on the given page title.
+     *
+     * @param title the text the listed page titles must contain
+     * @return the titles listed in the table of the landing page once filtered, each followed by the location of its
+     *     page on a new line when it's not right below the landing page scope, in the order of its rows
+     */
+    public List<String> getLandingPageTitles(String title)
+    {
+        TableLayoutElement table = new LiveDataElement("landingpage").getTableLayout();
+        table.waitUntilReady(false);
+        table.filterColumn(PAGE_TITLE_COLUMN, title);
+        return table.getAllCells(PAGE_TITLE_COLUMN).stream()
+            .map(WebElement::getText)
+            .toList();
+    }
+
+    private List<String> getMoreColumn(String columnLabel)
+    {
+        TableLayoutElement table = new LiveDataElement("more").getTableLayout();
+        table.waitUntilReady(false);
+        return table.getAllCells(columnLabel).stream()
+            .map(WebElement::getText)
+            .toList();
     }
 }

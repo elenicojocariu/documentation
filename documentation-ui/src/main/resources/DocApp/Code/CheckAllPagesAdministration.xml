@@ -1,0 +1,600 @@
+<?xml version="1.1" encoding="UTF-8"?>
+
+<!--
+ * See the NOTICE file distributed with this work for additional
+ * information regarding copyright ownership.
+ *
+ * This is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License as
+ * published by the Free Software Foundation; either version 2.1 of
+ * the License, or (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this software; if not, write to the Free
+ * Software Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA
+ * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
+-->
+
+<xwikidoc version="1.6" reference="DocApp.Code.CheckAllPagesAdministration" locale="">
+  <web>DocApp.Code</web>
+  <name>CheckAllPagesAdministration</name>
+  <language/>
+  <defaultLanguage/>
+  <translation>0</translation>
+  <creator>xwiki:XWiki.Admin</creator>
+  <parent>WebHome</parent>
+  <author>xwiki:XWiki.Admin</author>
+  <contentAuthor>xwiki:XWiki.Admin</contentAuthor>
+  <version>1.1</version>
+  <title>Check All Documentation Pages Administration</title>
+  <comment/>
+  <minorEdit>false</minorEdit>
+  <syntaxId>xwiki/2.1</syntaxId>
+  <hidden>true</hidden>
+  <content>{{velocity}}
+## The Administration adds a "Customize &lt;page&gt;:" heading above each page contributing to a section, except the first
+## one, which this page's stylesheet hides (as XWiki's own WYSIWYG section does). So the page displays its own heading.
+#set ($discard = $xwiki.ssx.use('DocApp.Code.CheckAllPagesAdministration'))##
+== $services.rendering.escape($services.localization.render('docapp.checkAllPages.heading'), 'xwiki/2.1') ==
+
+## Displayed in the "Documentation" section of the wiki Administration, so only to the wiki administrators. The script
+## service also checks that the current user is one, since checking all pages saves each page whose violations changed.
+#set ($sectionURL = $xwiki.getURL('XWiki.XWikiPreferences', 'admin', 'editor=globaladmin&amp;section=documentation'))##
+#if ($request.method == 'POST' &amp;&amp; $services.csrf.isTokenValid($request.form_token))##
+  #if ($request.checkAllPagesAction == 'start')##
+    #set ($discard = $services.documentation.checkAllPages())##
+  #elseif ($request.checkAllPagesAction == 'cancel')##
+    #set ($discard = $services.documentation.cancelCheckAllPages())##
+  #elseif ($request.checkAllPagesAction == 'markFalsePositives' &amp;&amp; "$!request.falsePositivesPage" != '')##
+    ## The page picker submits the reference of the page, relative to the current page.
+    #set ($markedCount = $services.documentation.markFalsePositives($request.check, $request.message,
+      $services.model.resolveDocument($request.falsePositivesPage), $request.reason))##
+    ## Display the remaining violations of the page, and how many have been marked.
+    #set ($sectionURL = "${sectionURL}&amp;falsePositivesPage=$escapetool.url($request.falsePositivesPage)&amp;markedFalsePositives=$!markedCount")##
+  #end##
+  ## Redirect so that reloading the page doesn't post the action again.
+  $response.sendRedirect($sectionURL)
+  #stop##
+#end##
+#set ($checkAllPagesStatus = $services.documentation.checkAllPagesStatus)##
+#set ($checkAllPagesRunning = $checkAllPagesStatus &amp;&amp; $checkAllPagesStatus.state != 'FINISHED')##
+{{html clean="false"}}
+## Loaded inside the HTML macro, where the whitespace output by the template doesn't produce empty lines.
+#template('job_macros.vm')
+&lt;form class="docapp-check-all-pages" method="post" action="$escapetool.xml($sectionURL)"&gt;
+  &lt;p class="xHint"&gt;$escapetool.xml($services.localization.render('docapp.checkAllPages.hint'))&lt;/p&gt;
+  &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.token)"/&gt;
+  #if ($checkAllPagesRunning)
+    &lt;button type="submit" name="checkAllPagesAction" value="cancel" class="btn btn-default"&gt;
+      $escapetool.xml($services.localization.render('docapp.checkAllPages.cancel'))
+    &lt;/button&gt;
+  #else
+    &lt;button type="submit" name="checkAllPagesAction" value="start" class="btn btn-primary"&gt;
+      $escapetool.xml($services.localization.render('docapp.checkAllPages.start'))
+    &lt;/button&gt;
+  #end
+&lt;/form&gt;
+#if ($checkAllPagesStatus)
+  #set ($jobStatusURL = $doc.getURL('get', $escapetool.url({
+    'xpage': 'job_status_json',
+    'outputSyntax': 'plain',
+    'jobId': $checkAllPagesStatus.request.id,
+    'translationPrefix': 'docapp.checkAllPages'
+  })))
+  &lt;div class="xcontent job-status docapp-check-all-pages-status" data-url="$escapetool.xml($jobStatusURL)"&gt;
+    #if ($checkAllPagesRunning)
+      ## Refreshes the progress bar and, once done, replaces it with the finish message.
+      #set ($discard = $xwiki.jsfx.use('uicomponents/job/job.js'))
+      #displayJobProgressBar($checkAllPagesStatus)
+    #else
+      #jobFinishedMessage($checkAllPagesStatus, 'docapp.checkAllPages', 'docapp.checkAllPages.lastRun.success')
+      &lt;p class="docapp-check-all-pages-summary"&gt;$escapetool.xml($services.localization.render(
+        'docapp.checkAllPages.summary', [$checkAllPagesStatus.checkedCount, $checkAllPagesStatus.updatedCount,
+        $checkAllPagesStatus.failedCount]))&lt;/p&gt;
+    #end
+    #displayJobStatusLog($checkAllPagesStatus, true)
+  &lt;/div&gt;
+#end
+{{/html}}
+
+== $services.rendering.escape($services.localization.render('docapp.markFalsePositives.heading'), 'xwiki/2.1') ==
+
+{{html clean="false"}}
+#if ("$!request.markedFalsePositives" != '')
+  &lt;div class="docapp-mark-false-positives-done"&gt;
+    #success($escapetool.xml($services.localization.render('docapp.markFalsePositives.done',
+      [$request.markedFalsePositives])))
+  &lt;/div&gt;
+#end
+## First pick the page whose violations to list, along with the violations of the pages located under it.
+&lt;form class="xform docapp-false-positives-page" method="get"
+    action="$escapetool.xml($xwiki.getURL('XWiki.XWikiPreferences', 'admin'))"&gt;
+  &lt;p class="xHint"&gt;$escapetool.xml($services.localization.render('docapp.markFalsePositives.hint'))&lt;/p&gt;
+  &lt;input type="hidden" name="editor" value="globaladmin"/&gt;
+  &lt;input type="hidden" name="section" value="documentation"/&gt;
+  &lt;dl&gt;
+    &lt;dt&gt;
+      &lt;label for="docappFalsePositivesPage"&gt;$escapetool.xml($services.localization.render(
+        'docapp.markFalsePositives.page'))&lt;/label&gt;
+      &lt;span class="xHint"&gt;$escapetool.xml($services.localization.render('docapp.markFalsePositives.page.hint'))&lt;/span&gt;
+    &lt;/dt&gt;
+    &lt;dd&gt;
+      #pagePicker({
+        'id': 'docappFalsePositivesPage',
+        'name': 'falsePositivesPage',
+        'required': 'required',
+        'value': "$!request.falsePositivesPage"
+      })
+    &lt;/dd&gt;
+  &lt;/dl&gt;
+  &lt;button type="submit" class="btn btn-default"&gt;$escapetool.xml($services.localization.render(
+    'docapp.markFalsePositives.show'))&lt;/button&gt;
+&lt;/form&gt;
+## Then mark the violations of a rule at once.
+#if ("$!request.falsePositivesPage" != '')
+  #set ($falsePositivesPageReference = $services.model.resolveDocument($request.falsePositivesPage))
+  #set ($violationGroups = $services.documentation.getViolationGroups($falsePositivesPageReference))
+  &lt;div class="docapp-violation-groups"&gt;
+  #if ($violationGroups.isEmpty())
+    #info($escapetool.xml($services.localization.render('docapp.markFalsePositives.none',
+      [$xwiki.getDocument($falsePositivesPageReference).plainTitle])))
+  #end
+  #foreach ($violationGroup in $violationGroups)
+    #set ($groupId = "docappViolationGroup$foreach.count")
+    &lt;div class="docapp-violation-group"&gt;
+      &lt;p class="docapp-violation-group-message"&gt;
+        #if ($violationGroup.severity == 'Error')
+          #inlineError($escapetool.xml($violationGroup.message))
+        #else
+          #inlineWarning($escapetool.xml($violationGroup.message))
+        #end
+      &lt;/p&gt;
+      &lt;p class="xHint"&gt;$escapetool.xml($services.localization.render('docapp.markFalsePositives.group.count',
+        [$violationGroup.violationCount, $violationGroup.pages.size()]))&lt;/p&gt;
+      ## The first pages are listed, the others are folded.
+      &lt;ul class="docapp-violation-group-pages"&gt;
+        #foreach ($violationPage in $violationGroup.pages)
+          #if ($foreach.count == 6)
+            &lt;/ul&gt;
+            &lt;a role="button" class="docapp-violation-group-toggle" data-toggle="collapse" href="#${groupId}Pages"
+                aria-expanded="false" aria-controls="${groupId}Pages"&gt;
+              $escapetool.xml($services.localization.render('docapp.markFalsePositives.group.more',
+                [$mathtool.sub($violationGroup.pages.size(), 5)]))
+            &lt;/a&gt;
+            &lt;ul id="${groupId}Pages" class="docapp-violation-group-pages collapse"&gt;
+          #end
+          &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($violationPage))"&gt;$escapetool.xml(
+            $xwiki.getDocument($violationPage).plainTitle)&lt;/a&gt;&lt;/li&gt;
+        #end
+      &lt;/ul&gt;
+      &lt;form class="docapp-mark-false-positives" method="post"
+          action="$escapetool.xml($xwiki.getURL('XWiki.XWikiPreferences', 'admin', 'editor=globaladmin&amp;section=documentation'))"&gt;
+        &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.token)"/&gt;
+        &lt;input type="hidden" name="falsePositivesPage" value="$escapetool.xml($request.falsePositivesPage)"/&gt;
+        &lt;input type="hidden" name="check" value="$escapetool.xml($violationGroup.check)"/&gt;
+        &lt;input type="hidden" name="message" value="$escapetool.xml($violationGroup.message)"/&gt;
+        &lt;label for="${groupId}Reason"&gt;$escapetool.xml($services.localization.render(
+          'docapp.ui.review.falsePositive.reason'))&lt;/label&gt;
+        &lt;input type="text" id="${groupId}Reason" name="reason" class="form-control input-sm"/&gt;
+        &lt;button type="submit" name="checkAllPagesAction" value="markFalsePositives" class="btn btn-primary btn-sm"&gt;
+          $escapetool.xml($services.localization.render('docapp.markFalsePositives.submit',
+            [$violationGroup.violationCount]))
+        &lt;/button&gt;
+      &lt;/form&gt;
+    &lt;/div&gt;
+  #end
+  &lt;/div&gt;
+#end
+{{/html}}
+{{/velocity}}</content>
+  <object>
+    <name>DocApp.Code.CheckAllPagesAdministration</name>
+    <number>0</number>
+    <className>XWiki.ConfigurableClass</className>
+    <guid>ec349ccc-b255-427f-b2c5-be8e92f45d62</guid>
+    <class>
+      <name>XWiki.ConfigurableClass</name>
+      <customClass/>
+      <customMapping/>
+      <defaultViewSheet/>
+      <defaultEditSheet/>
+      <defaultWeb/>
+      <nameField/>
+      <validationScript/>
+      <categoryIcon>
+        <customDisplay/>
+        <disabled>0</disabled>
+        <hint/>
+        <name>categoryIcon</name>
+        <number>11</number>
+        <picker>0</picker>
+        <prettyName>categoryIcon</prettyName>
+        <size>30</size>
+        <unmodifiable>0</unmodifiable>
+        <validationMessage/>
+        <validationRegExp/>
+        <classType>com.xpn.xwiki.objects.classes.StringClass</classType>
+      </categoryIcon>
+      <codeToExecute>
+        <contenttype>VelocityWiki</contenttype>
+        <customDisplay/>
+        <disabled>0</disabled>
+        <editor>---</editor>
+        <hint/>
+        <name>codeToExecute</name>
+        <number>7</number>
+        <picker>0</picker>
+        <prettyName>codeToExecute</prettyName>
+        <rows>5</rows>
+        <size>40</size>
+        <unmodifiable>0</unmodifiable>
+        <validationMessage/>
+        <validationRegExp/>
+        <classType>com.xpn.xwiki.objects.classes.TextAreaClass</classType>
+      </codeToExecute>
+      <configurationClass>
+        <cache>0</cache>
+        <classname/>
+        <customDisplay/>
+        <defaultValue/>
+        <disabled>0</disabled>
+        <displayType>input</displayType>
+        <freeText/>
+        <hint/>
+        <idField/>
+        <largeStorage>0</largeStorage>
+        <multiSelect>0</multiSelect>
+        <name>configurationClass</name>
+        <number>3</number>
+        <picker>1</picker>
+        <prettyName>configurationClass</prettyName>
+        <relationalStorage>0</relationalStorage>
+        <separator> </separator>
+        <separators/>
+        <size>30</size>
+        <sort>none</sort>
+        <sql/>
+        <unmodifiable>0</unmodifiable>
+        <validationMessage/>
+        <validationRegExp/>
+        <valueField/>
+        <classType>com.xpn.xwiki.objects.classes.PageClass</classType>
+      </configurationClass>
+      <displayBeforeCategory>
+        <customDisplay/>
+        <disabled>0</disabled>
+        <hint/>
+        <name>displayBeforeCategory</name>
+        <number>10</number>
+        <picker>0</picker>
+        <prettyName>displayBeforeCategory</prettyName>
+        <size>30</size>
+        <unmodifiable>0</unmodifiable>
+        <validationMessage/>
+        <validationRegExp/>
+        <classType>com.xpn.xwiki.objects.classes.StringClass</classType>
+      </displayBeforeCategory>
+      <displayInCategory>
+        <customDisplay/>
+        <disabled>0</disabled>
+        <hint/>
+        <name>displayInCategory</name>
+        <number>9</number>
+        <picker>0</picker>
+        <prettyName>displayInCategory</prettyName>
+        <size>30</size>
+        <unmodifiable>0</unmodifiable>
+        <validationMessage/>
+        <validationRegExp/>
+        <classType>com.xpn.xwiki.objects.classes.StringClass</classType>
+      </displayInCategory>
+      <displayInSection>
+        <customDisplay/>
+        <disabled>0</disabled>
+        <hint/>
+        <name>displayInSection</name>
+        <number>1</number>
+        <picker>0</picker>
+        <prettyName>displayInSection</prettyName>
+        <size>30</size>
+        <unmodifiable>0</unmodifiable>
+        <validationMessage/>
+        <validationRegExp/>
+        <classType>com.xpn.xwiki.objects.classes.StringClass</classType>
+      </displayInSection>
+      <heading>
+        <customDisplay/>
+        <disabled>0</disabled>
+        <hint/>
+        <name>heading</name>
+        <number>2</number>
+        <picker>0</picker>
+        <prettyName>heading</prettyName>
+        <size>30</size>
+        <unmodifiable>0</unmodifiable>
+        <validationMessage/>
+        <validationRegExp/>
+        <classType>com.xpn.xwiki.objects.classes.StringClass</classType>
+      </heading>
+      <iconAttachment>
+        <customDisplay/>
+        <disabled>0</disabled>
+        <hint/>
+        <name>iconAttachment</name>
+        <number>8</number>
+        <picker>0</picker>
+        <prettyName>iconAttachment</prettyName>
+        <size>30</size>
+        <unmodifiable>0</unmodifiable>
+        <validationMessage/>
+        <validationRegExp/>
+        <classType>com.xpn.xwiki.objects.classes.StringClass</classType>
+      </iconAttachment>
+      <linkPrefix>
+        <customDisplay/>
+        <disabled>0</disabled>
+        <hint/>
+        <name>linkPrefix</name>
+        <number>5</number>
+        <picker>0</picker>
+        <prettyName>linkPrefix</prettyName>
+        <size>30</size>
+        <unmodifiable>0</unmodifiable>
+        <validationMessage/>
+        <validationRegExp/>
+        <classType>com.xpn.xwiki.objects.classes.StringClass</classType>
+      </linkPrefix>
+      <propertiesToShow>
+        <cache>0</cache>
+        <customDisplay/>
+        <defaultValue/>
+        <disabled>0</disabled>
+        <displayType>input</displayType>
+        <freeText/>
+        <hint/>
+        <largeStorage>0</largeStorage>
+        <multiSelect>1</multiSelect>
+        <name>propertiesToShow</name>
+        <number>6</number>
+        <picker>0</picker>
+        <prettyName>propertiesToShow</prettyName>
+        <relationalStorage>1</relationalStorage>
+        <separator> </separator>
+        <separators> ,|</separators>
+        <size>20</size>
+        <sort>none</sort>
+        <unmodifiable>0</unmodifiable>
+        <validationMessage/>
+        <validationRegExp/>
+        <values/>
+        <classType>com.xpn.xwiki.objects.classes.StaticListClass</classType>
+      </propertiesToShow>
+      <scope>
+        <cache>0</cache>
+        <customDisplay/>
+        <defaultValue/>
+        <disabled>0</disabled>
+        <displayType>select</displayType>
+        <freeText/>
+        <hint/>
+        <largeStorage>0</largeStorage>
+        <multiSelect>0</multiSelect>
+        <name>scope</name>
+        <number>12</number>
+        <picker>1</picker>
+        <prettyName>scope</prettyName>
+        <relationalStorage>0</relationalStorage>
+        <separator> </separator>
+        <separators>|, </separators>
+        <size>1</size>
+        <sort/>
+        <unmodifiable>0</unmodifiable>
+        <validationMessage/>
+        <validationRegExp/>
+        <values>WIKI|SPACE|ALL_SPACES|WIKI+ALL_SPACES</values>
+        <classType>com.xpn.xwiki.objects.classes.StaticListClass</classType>
+      </scope>
+      <sectionOrder>
+        <customDisplay/>
+        <disabled>0</disabled>
+        <hint/>
+        <name>sectionOrder</name>
+        <number>12</number>
+        <numberType>integer</numberType>
+        <prettyName>sectionOrder</prettyName>
+        <size>30</size>
+        <unmodifiable>0</unmodifiable>
+        <validationMessage/>
+        <validationRegExp/>
+        <classType>com.xpn.xwiki.objects.classes.NumberClass</classType>
+      </sectionOrder>
+    </class>
+    <property>
+      <categoryIcon/>
+    </property>
+    <property>
+      <codeToExecute>{{include reference="DocApp.Code.CheckAllPagesAdministration"/}}</codeToExecute>
+    </property>
+    <property>
+      <configurationClass/>
+    </property>
+    <property>
+      <displayBeforeCategory/>
+    </property>
+    <property>
+      <displayInCategory>other</displayInCategory>
+    </property>
+    <property>
+      <displayInSection>documentation</displayInSection>
+    </property>
+    <property>
+      <heading/>
+    </property>
+    <property>
+      <iconAttachment/>
+    </property>
+    <property>
+      <linkPrefix/>
+    </property>
+    <property>
+      <propertiesToShow/>
+    </property>
+    <property>
+      <scope>WIKI</scope>
+    </property>
+    <property>
+      <sectionOrder/>
+    </property>
+  </object>
+  <object>
+    <name>DocApp.Code.CheckAllPagesAdministration</name>
+    <number>0</number>
+    <className>XWiki.StyleSheetExtension</className>
+    <guid>dc33922f-f697-4f46-8ac1-dea232dd1695</guid>
+    <class>
+      <name>XWiki.StyleSheetExtension</name>
+      <customClass/>
+      <customMapping/>
+      <defaultViewSheet/>
+      <defaultEditSheet/>
+      <defaultWeb/>
+      <nameField/>
+      <validationScript/>
+      <cache>
+        <cache>0</cache>
+        <defaultValue>long</defaultValue>
+        <disabled>0</disabled>
+        <displayType>select</displayType>
+        <freeText>forbidden</freeText>
+        <largeStorage>0</largeStorage>
+        <multiSelect>0</multiSelect>
+        <name>cache</name>
+        <number>5</number>
+        <prettyName>Caching policy</prettyName>
+        <relationalStorage>0</relationalStorage>
+        <separator> </separator>
+        <separators>|, </separators>
+        <size>1</size>
+        <unmodifiable>0</unmodifiable>
+        <values>long|short|default|forbid</values>
+        <classType>com.xpn.xwiki.objects.classes.StaticListClass</classType>
+      </cache>
+      <code>
+        <contenttype>PureText</contenttype>
+        <disabled>0</disabled>
+        <editor>PureText</editor>
+        <name>code</name>
+        <number>2</number>
+        <prettyName>Code</prettyName>
+        <restricted>0</restricted>
+        <rows>20</rows>
+        <size>50</size>
+        <unmodifiable>0</unmodifiable>
+        <classType>com.xpn.xwiki.objects.classes.TextAreaClass</classType>
+      </code>
+      <contentType>
+        <cache>0</cache>
+        <disabled>0</disabled>
+        <displayType>select</displayType>
+        <freeText>forbidden</freeText>
+        <largeStorage>0</largeStorage>
+        <multiSelect>0</multiSelect>
+        <name>contentType</name>
+        <number>6</number>
+        <prettyName>Content Type</prettyName>
+        <relationalStorage>0</relationalStorage>
+        <separator> </separator>
+        <separators>|, </separators>
+        <size>1</size>
+        <unmodifiable>0</unmodifiable>
+        <values>CSS|LESS</values>
+        <classType>com.xpn.xwiki.objects.classes.StaticListClass</classType>
+      </contentType>
+      <name>
+        <disabled>0</disabled>
+        <name>name</name>
+        <number>1</number>
+        <prettyName>Name</prettyName>
+        <size>30</size>
+        <unmodifiable>0</unmodifiable>
+        <classType>com.xpn.xwiki.objects.classes.StringClass</classType>
+      </name>
+      <parse>
+        <disabled>0</disabled>
+        <displayFormType>select</displayFormType>
+        <displayType>yesno</displayType>
+        <name>parse</name>
+        <number>4</number>
+        <prettyName>Parse content</prettyName>
+        <unmodifiable>0</unmodifiable>
+        <classType>com.xpn.xwiki.objects.classes.BooleanClass</classType>
+      </parse>
+      <use>
+        <cache>0</cache>
+        <disabled>0</disabled>
+        <displayType>select</displayType>
+        <freeText>forbidden</freeText>
+        <largeStorage>0</largeStorage>
+        <multiSelect>0</multiSelect>
+        <name>use</name>
+        <number>3</number>
+        <prettyName>Use this extension</prettyName>
+        <relationalStorage>0</relationalStorage>
+        <separator> </separator>
+        <separators>|, </separators>
+        <size>1</size>
+        <unmodifiable>0</unmodifiable>
+        <values>currentPage|onDemand|always</values>
+        <classType>com.xpn.xwiki.objects.classes.StaticListClass</classType>
+      </use>
+    </class>
+    <property>
+      <cache>long</cache>
+    </property>
+    <property>
+      <code>/* The Administration adds a "Customize &lt;page&gt;:" heading above each page contributing to the section, except the
+   first one. The Administration means to hide it, but its script looks for h1 headings while these are h2 (XWIKI-20104:
+   Improve the display of Administration sections coming from different pages). Hide it, as XWiki's own WYSIWYG section
+   does, since each contribution displays its own heading. */
+#admin-page-content &gt; h2.wikigeneratedheader {
+  display: none;
+}
+
+/* The violations of a page, grouped by rule, to mark as false positives. */
+.docapp-violation-groups {
+  margin-top: 1.5em;
+}
+
+.docapp-violation-group {
+  margin-bottom: 1.5em;
+  padding-bottom: 1em;
+  border-bottom: 1px solid #ddd;
+}
+
+.docapp-violation-group-pages {
+  margin-bottom: .5em;
+}
+
+.docapp-mark-false-positives .form-control {
+  margin: .5em 0;
+}</code>
+    </property>
+    <property>
+      <contentType>CSS</contentType>
+    </property>
+    <property>
+      <name>Hide the Customize headings</name>
+    </property>
+    <property>
+      <parse>0</parse>
+    </property>
+    <property>
+      <use>onDemand</use>
+    </property>
+  </object>
+</xwikidoc>

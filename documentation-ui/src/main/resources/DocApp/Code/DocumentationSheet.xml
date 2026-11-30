@@ -37,16 +37,21 @@
   <syntaxId>xwiki/2.1</syntaxId>
   <hidden>true</hidden>
   <content>{{velocity}}
-#if ($request.validate)
-  $services.documentation.analyse($doc)
+## The analysis saves the page when its violations changed, so it's only done for a POST request with a valid form
+## token, by a user who can edit the page.
+#if ($request.validate &amp;&amp; $request.method == 'POST' &amp;&amp; $hasEdit &amp;&amp; $services.csrf.isTokenValid($request.form_token))
+  #set ($discard = $services.documentation.analyse($doc))
 #end
 #set ($violations = $doc.getObjects('DocApp.Code.DocumentationViolationClass'))
 #set ($violationsSeverity = 0)
+## The violations marked as false positives aren't reported.
 #foreach ($violation in $violations)
-  #if($violation.getValue('severity') == 'Error')
-    #set ($violationsSeverity = 2)
-  #elseif ($violation.getValue('severity') == 'Warning' &amp;&amp; $violationsSeverity &lt; 2)
-    #set ($violationsSeverity = 1)
+  #if ("$!violation.getValue('falsePositive')" != '1')
+    #if($violation.getValue('severity') == 'Error')
+      #set ($violationsSeverity = 2)
+    #elseif ($violation.getValue('severity') == 'Warning' &amp;&amp; $violationsSeverity &lt; 2)
+      #set ($violationsSeverity = 1)
+    #end
   #end
 #end
 #if ($hasEdit &amp;&amp; $violationsSeverity == 2)
@@ -92,6 +97,22 @@
 #if ($xcontext.action == 'edit')
   = Type and Target =
   $doc.display('type') $doc.display('target')
+
+  ## The summary is edited right above the content, so that the content continues from where the summary stops.
+  #set ($documentationObject = $doc.getObject('DocApp.Code.DocumentationClass'))
+  #if ($documentationObject)
+    = Summary =
+    $doc.display('summary', $documentationObject)
+  #end
+#else
+  ## The summary is displayed as the first paragraph of the page. It's plain text, so it's displayed as is.
+  #set ($summary = "$!doc.getObject('DocApp.Code.DocumentationClass').getValue('summary')")
+  #if ($summary.trim() != '')
+
+    (% class="docapp-summary" %)
+    $services.rendering.escape($summary.trim(), 'xwiki/2.1')
+
+  #end
 #end
 ## Display the content
 #if ($doc.getValue('type') == 'howto')
@@ -103,11 +124,14 @@
 #elseif ($doc.getValue('type') == 'reference')
   = Reference =
 #end
-## If there are UIXs, use them (so that they can display structured data), otherwise display the content as is.
-#set ($uixExecuted = false)
-#set ($uixs = $services.uix.getExtensions('org.xwiki.contrib.documentation.sheet.content', {'sortByParameter' : 'order'}))
-#foreach($uix in $uixs)
-  #if ($services.security.authorization.hasAccess('admin', $uix.authorReference, $services.wiki.currentWikiDescriptor.reference))
+## If there are content extensions (UIXs) displaying something, use them (so that they can display structured data),
+## otherwise display the content as is.
+## In view mode, the content (or the output of the content extensions) and the FAQ are displayed by the
+## documentationContent macro, which keeps their headings visible to the TOC above ($doc.display() renders them as
+## HTML, hiding their headings), while still executing them with the rights of their own author.
+#if ($xcontext.action == 'edit')
+  #set ($uixExecuted = false)
+  #foreach ($uix in $services.documentation.getContentExtensions())
     #set ($content = $services.rendering.render($uix.execute(), 'html/5.0').trim())
     #if ("$!content" != '')
       {{html clean="false"}}
@@ -117,13 +141,18 @@
     #end
   #end
 #end
-## A content extension may have called $doc.use() to display its own object's fields (e.g. the UIXP extension
-## selecting the UIXPClass object). That changes the object targeted by the $doc.display() calls below, so
-## reselect the DocumentationClass object to make sure the content/FAQ/Highlights/Related fields are displayed
-## from it.
-$doc.use('DocApp.Code.DocumentationClass')
-#if (!$uixExecuted)
-  $doc.display('content')
+## A content extension may have called $doc.use() to display its own object's fields. That changes the object targeted
+## by the $doc.display() calls below, so reselect the DocumentationClass object to make sure the content/FAQ/Highlights/
+## Related fields are displayed from it.
+#set ($discard = $doc.use('DocApp.Code.DocumentationClass'))
+#if ($xcontext.action == 'edit')
+  #if (!$uixExecuted)
+    $doc.display('content')
+  #end
+#else
+
+  {{documentationContent field="content"/}}
+
 #end
 ## Display the FAQ section if it's not empty
 #if ($hasFAQ || $xcontext.action == 'edit')
@@ -134,19 +163,30 @@ $doc.use('DocApp.Code.DocumentationClass')
     * Only for topics specific to the page and that should be not widely visible and findable from filtering from the top level of the documentation.
     * Maximum of 1-2 sentences. Longer text should be put in a dedicated page.
 
+    $doc.display('faq')
+  #else
+
+    {{documentationContent field="faq"/}}
+
   #end
-  $doc.display('faq')
+#end
+## In edit mode, let the user edit the content fragments held by the page, reused by the pages displaying them with the
+## fragment macro.
+#if ($xcontext.action == 'edit')
+
+  {{include reference="DocApp.Code.ContentFragmentsEdit"/}}
+
 #end
 #if ($xcontext.action == 'edit')
   = Highlights =
-  Use a list syntax to represent the different highlighted documentation pages, with the first list item level being the title and the second level, the description. For example, in XWiki Syntax 2.0+:
+  List the links to the highlighted child pages, one per list item. Each highlight is described by the summary of its page. For example, in XWiki Syntax 2.0+:
 
   {{code language="none"}}
-  * Title 1
-  ** Description 1
-  * Title 2
-  ** Description 2
+  * [[Page 1&gt;&gt;Page1]]
+  * [[Page 2&gt;&gt;Page2]]
   {{/code}}
+
+  A nested list item under a highlight is displayed as its description only while the highlighted page has no summary.
 
   $doc.display('highlights')
 #end
@@ -165,29 +205,42 @@ $doc.use('DocApp.Code.DocumentationClass')
   })
   ## Not working for some reason:
   ##     'sourceParameters' : "$services.rendering.escape($escapetool.url($sourceParameters), 'xwiki/2.1')"
+  ## List the most recently modified pages first. The content update date isn't used since it ignores the changes made
+  ## to xobjects, and some pages hold their whole content in xobjects (e.g. the rendering macro and UIXP pages).
   #set ($properties = {
     'id' : 'more',
-    'properties' : 'doc.title,type',
+    'properties' : 'doc.title,summary,type',
     'source' : 'liveTable',
-    'sourceParameters' : "$escapetool.url($sourceParameters)"
+    'sourceParameters' : "$escapetool.url($sourceParameters)",
+    'sort' : 'doc.date:desc'
   })
   #set ($count = $services.liveData.query($properties).count)
+  ## Display the location of each page under its title, relative to the current page (computed only for the displayed
+  ## rows, not for the count above). The results page then returns the title as HTML.
+  #set ($discard = $sourceParameters.put('titleLocation', 'true'))
+  #set ($discard = $sourceParameters.put('titleLocationRoot', $location))
+  #set ($discard = $properties.put('sourceParameters', $escapetool.url($sourceParameters)))
+  #set ($advancedProperties = {
+    'meta' : {
+      'propertyDescriptors' : [{'id' : 'doc.title', 'displayer' : 'html'}]
+    }
+  })
   #if ($count &gt; 0)
     = More =
     #set ($highlights = $doc.getValue('highlights'))
     #if ("$!highlights" != '')
-      $services.localization.render('docapp.more.textWithHighlights')
+      $services.rendering.escape($services.localization.render('docapp.more.textWithHighlights'), 'xwiki/2.1')
     #else
-      $services.localization.render('docapp.more.textWithoutHighlights')
+      $services.rendering.escape($services.localization.render('docapp.more.textWithoutHighlights'), 'xwiki/2.1')
     #end
 
     {{html}}
       &lt;form action="$xwiki.getURL('DocApp.Code.DocumentationSearch')" class="xformInline"&gt;
         &lt;div&gt;
-          &lt;input type="hidden" name="f_space_prefix" value="${doc.space}" /&gt;
-          &lt;input type="text" name="text" value="$services.localization.render('docapp.search.questionHint')" size="32" class="withTip" /&gt;
+          &lt;input type="hidden" name="f_space_prefix" value="$escapetool.xml($doc.space)" /&gt;
+          &lt;input type="text" name="text" value="$escapetool.xml($services.localization.render('docapp.search.questionHint'))" size="32" class="withTip" /&gt;
           &lt;span class="buttonwrapper"&gt;
-            &lt;input class="button" type="submit" value="$services.localization.render('docapp.search.submit')" /&gt;
+            &lt;input class="button" type="submit" value="$escapetool.xml($services.localization.render('docapp.search.submit'))" /&gt;
           &lt;/span&gt;
         &lt;/div&gt;
       &lt;/form&gt;
@@ -196,12 +249,12 @@ $doc.use('DocApp.Code.DocumentationClass')
     #if ("$!highlights" != '')
       #set ($discard = $xwiki.ssx.use('DocApp.Code.DocumentationSheet'))
       (% class="cardlist" %)(((
-        $doc.display('highlights')
+        {{documentationContent field="highlights"/}}
       )))
     #end
 
     {{html}}
-      $services.liveData.render($properties)
+      $services.liveData.render($properties, $advancedProperties)
     {{/html}}
   #end
 #end

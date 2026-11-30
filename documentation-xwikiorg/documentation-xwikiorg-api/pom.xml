@@ -25,14 +25,14 @@
   <parent>
     <groupId>org.xwiki.contrib.documentation</groupId>
     <artifactId>documentation-xwikiorg</artifactId>
-    <version>1.15-SNAPSHOT</version>
+    <version>1.23-SNAPSHOT</version>
   </parent>
   <artifactId>documentation-xwikiorg-api</artifactId>
   <name>Documentation Application - XWiki.org - Checks</name>
   <packaging>jar</packaging>
   <description>Checks for violations in documentation pages using XWiki.org rules</description>
   <properties>
-    <xwiki.jacoco.instructionRatio>0.95</xwiki.jacoco.instructionRatio>
+    <xwiki.jacoco.instructionRatio>0.99</xwiki.jacoco.instructionRatio>
     <!-- Name to display by the Extension Manager -->
     <xwiki.extension.name>XWiki.org Checks for Documentation Application</xwiki.extension.name>
     <!-- The extension's category -->
@@ -50,6 +50,18 @@
       <groupId>org.xwiki.contrib.documentation</groupId>
       <artifactId>documentation-api</artifactId>
       <version>${project.version}</version>
+    </dependency>
+    <!-- Needed for AbstractDocumentConfigurationSource, to read the documentation configuration from a wiki page -->
+    <dependency>
+      <groupId>org.xwiki.platform</groupId>
+      <artifactId>xwiki-platform-configuration-default</artifactId>
+      <version>${platform.version}</version>
+    </dependency>
+    <!-- Needed to recognize script macros (ScriptMacro) -->
+    <dependency>
+      <groupId>org.xwiki.platform</groupId>
+      <artifactId>xwiki-platform-rendering-macro-script</artifactId>
+      <version>${platform.version}</version>
     </dependency>
     <!-- Test Dependencies -->
     <dependency>

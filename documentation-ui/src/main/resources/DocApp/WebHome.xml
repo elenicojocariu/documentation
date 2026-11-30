@@ -56,8 +56,17 @@
 
 {{liveData
   id="allDeveloperExplanationsPages"
-  properties="doc.title,message,context,severity"
-  source="liveTable"
-  sourceParameters="className=DocApp.Code.DocumentationViolationClass&amp;resultPage=DocApp.Code.DocumentationLiveTableResults&amp;translationPrefix=docapp."/}}
+  properties="doc.title,message,context,severity,check"
+  source="documentationViolations"
+  sort="doc.title:asc"/}}
+
+= Documentation Violations Marked as False Positives =
+
+{{liveData
+  id="documentationFalsePositives"
+  properties="doc.title,message,context,check,falsePositiveReason,falsePositiveBy,falsePositiveDate"
+  source="documentationViolations"
+  sourceParameters="falsePositives=only"
+  sort="doc.title:asc"/}}
 </content>
 </xwikidoc>

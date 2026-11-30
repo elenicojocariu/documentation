@@ -23,6 +23,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.xwiki.contrib.documentation.DocumentationViolation;
 import org.xwiki.contrib.documentation.DocumentationViolationSeverity;
 import org.xwiki.test.junit5.mockito.ComponentTest;
@@ -101,23 +103,18 @@ class AttachmentNameCheckTest
         assertEquals(DocumentationViolationSeverity.ERROR, violations.get(0).getViolationSeverity());
     }
 
-    @Test
-    void checkWhenAttachmentStemHasSpaces()
+    @ParameterizedTest
+    @CsvSource({
+        "Installation Guide.png, installation-guide.png",
+        "GettingStarted.png, gettingstarted.png",
+        "présentation.png, presentation.png"
+    })
+    void checkWhenAttachmentStemIsNotKebabCase(String attachmentName, String expectedName)
     {
-        List<DocumentationViolation> violations = this.check.check(documentWithAttachments("Installation Guide.png"));
+        List<DocumentationViolation> violations = this.check.check(documentWithAttachments(attachmentName));
 
         assertEquals(1, violations.size());
-        assertEquals("Attachment name: [Installation Guide.png], Expected: [installation-guide.png]",
-            violations.get(0).getViolationContext());
-    }
-
-    @Test
-    void checkWhenAttachmentStemHasUppercase()
-    {
-        List<DocumentationViolation> violations = this.check.check(documentWithAttachments("GettingStarted.png"));
-
-        assertEquals(1, violations.size());
-        assertEquals("Attachment name: [GettingStarted.png], Expected: [gettingstarted.png]",
+        assertEquals("Attachment name: [" + attachmentName + "], Expected: [" + expectedName + "]",
             violations.get(0).getViolationContext());
     }
 
@@ -133,24 +130,28 @@ class AttachmentNameCheckTest
     }
 
     @Test
-    void checkWhenAttachmentNameHasAccentedChars()
-    {
-        List<DocumentationViolation> violations = this.check.check(documentWithAttachments("présentation.png"));
-
-        assertEquals(1, violations.size());
-        assertEquals("Attachment name: [présentation.png], Expected: [presentation.png]",
-            violations.get(0).getViolationContext());
-    }
-
-    @Test
     void checkWhenAttachmentStemContainsStopWord()
     {
         List<DocumentationViolation> violations =
             this.check.check(documentWithAttachments("installation-of-xwiki.png"));
 
         assertEquals(1, violations.size());
-        assertEquals("Attachment name: [installation-of-xwiki.png], Expected: [installation-xwiki.png]",
+        assertEquals("Attachment name should not contain English stop words (articles, conjunctions, prepositions "
+            + "and auxiliaries), which add length without adding meaning.",
+            violations.get(0).getViolationMessage());
+        assertEquals("Attachment name: [installation-of-xwiki.png], Stop words: [of], "
+            + "Expected: [installation-xwiki.png]",
             violations.get(0).getViolationContext());
+        assertEquals(DocumentationViolationSeverity.WARNING, violations.get(0).getViolationSeverity());
+    }
+
+    @Test
+    void checkWhenAttachmentStemContainsNegationOrDirectionWord()
+    {
+        // Those words are not stop words: proposing the shorter name would invert the meaning of the file name.
+        assertEquals(0, this.check.check(documentWithAttachments("cannot-restore.png")).size());
+        assertEquals(0, this.check.check(documentWithAttachments("not-found.png")).size());
+        assertEquals(0, this.check.check(documentWithAttachments("before-upgrade.png")).size());
     }
 
     @Test

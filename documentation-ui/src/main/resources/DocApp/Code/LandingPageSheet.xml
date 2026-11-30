@@ -67,14 +67,14 @@ $doc.display('summary')
 
 #if ($xcontext.action == 'edit')
   = Highlights =
-  Use a list syntax to represent the different highlighted documentation pages, with the first list item level being the title and the second level, the description. For example, in XWiki Syntax 2.0+:
+  List the links to the highlighted documentation pages, one per list item. Each highlight is described by the summary of its page. For example, in XWiki Syntax 2.0+:
 
   {{code language="none"}}
-  * Title 1
-  ** Description 1
-  * Title 2
-  ** Description 2
+  * [[Page 1&gt;&gt;Page1]]
+  * [[Page 2&gt;&gt;Page2]]
   {{/code}}
+
+  A nested list item under a highlight is displayed as its description only while the highlighted page has no summary.
 
   $doc.display('highlights')
 
@@ -84,7 +84,7 @@ $doc.display('summary')
     #set ($discard = $xwiki.ssx.use('DocApp.Code.DocumentationSheet'))
     = Highlights =
     (% class="cardlist" %)(((
-      $doc.display('highlights')
+      {{documentationContent field="highlights"/}}
     )))
   #end
 #end
@@ -92,15 +92,15 @@ $doc.display('summary')
   = What are you looking for? =
   #set ($listChildren = $doc.getValue('listChildren'))
   #if ($listChildren == '1')
-    $services.localization.render('docapp.search.text')
+    $services.rendering.escape($services.localization.render('docapp.search.text'), 'xwiki/2.1')
 
     {{html}}
       &lt;form action="$xwiki.getURL('DocApp.Code.DocumentationSearch')" class="xformInline"&gt;
         &lt;div&gt;
-          &lt;input type="hidden" name="f_space_prefix" value="${doc.space}" /&gt;
-          &lt;input type="text" name="text" placeholder="$services.localization.render('docapp.search.questionHint')" size="32" /&gt;
+          &lt;input type="hidden" name="f_space_prefix" value="$escapetool.xml($doc.space)" /&gt;
+          &lt;input type="text" name="text" placeholder="$escapetool.xml($services.localization.render('docapp.search.questionHint'))" size="32" /&gt;
           &lt;span class="buttonwrapper"&gt;
-            &lt;input class="button" type="submit" value="$services.localization.render('docapp.search.submit')" /&gt;
+            &lt;input class="button" type="submit" value="$escapetool.xml($services.localization.render('docapp.search.submit'))" /&gt;
           &lt;/span&gt;
         &lt;/div&gt;
       &lt;/form&gt;
@@ -112,11 +112,25 @@ $doc.display('summary')
   #if ($listChildren == '1')
     #set( $parent = $services.model.serialize($doc.documentReference.parent))
     #set ($sourceParameters = "location=${parent}.")
+    #set ($titleLocationRoot = $doc.documentReference.parent)
   #else
     #getProduct($product)
     #set ($sourceParameters = "location=${product}.")
+    ## The product space (e.g. "documentation.xs"), when the landing page is below one.
+    #set ($titleLocationRoot = $NULL)
+    #set ($spaceReferences = $doc.documentReference.spaceReferences)
+    #if ($spaceReferences.size() &gt; 1)
+      #set ($titleLocationRoot = $spaceReferences.get(1))
+    #end
   #end
-  #set ($propertyDescriptors = '{"id": "doc.location", "visible": false}')
+  ## Display the location of each page under its title, relative to the landing page scope. The results page then
+  ## returns the title as HTML.
+  #set ($sourceParameters = "titleLocation=true&amp;${sourceParameters}")
+  #if ("$!titleLocationRoot" != '')
+    #set ($titleLocationRootParameter = $escapetool.url($services.model.serialize($titleLocationRoot, 'local')))
+    #set ($sourceParameters = "titleLocationRoot=${titleLocationRootParameter}&amp;${sourceParameters}")
+  #end
+  #set ($propertyDescriptors = '{"id": "doc.title", "displayer": "html"},{"id": "doc.location", "visible": false}')
   #if ("$!type" != '')
     #set ($filters = "${filters}&amp;type=$type")
     #set ($propertyDescriptors = "${propertyDescriptors},{""id"": ""type"", ""visible"": false}")
@@ -128,12 +142,15 @@ $doc.display('summary')
   #set ($sourceParameters = "className=DocApp.Code.DocumentationClass&amp;${sourceParameters}")
   #set ($sourceParameters = "&amp;resultPage=DocApp.Code.DocumentationLiveTableResults&amp;${sourceParameters}")
   #set ($sourceParameters = "&amp;translationPrefix=docapp.&amp;${sourceParameters}")
+  ## List the most recently modified pages first. The content update date isn't used since it ignores the changes made
+  ## to xobjects, and some pages hold their whole content in xobjects (e.g. the rendering macro and UIXP pages).
   {{liveData
     id = "landingpage"
-    properties = "doc.title,doc.location,type,target"
+    properties = "doc.title,summary,doc.location,type,target"
     source = "liveTable"
     sourceParameters = "$services.rendering.escape($sourceParameters, 'xwiki/2.1')"
     filters = "$services.rendering.escape($!filters, 'xwiki/2.1')"
+    sort = "doc.date:desc"
   }}
   {
     "meta": {
