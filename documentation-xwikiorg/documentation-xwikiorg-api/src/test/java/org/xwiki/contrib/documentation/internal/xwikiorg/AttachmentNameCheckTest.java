@@ -106,7 +106,8 @@ class AttachmentNameCheckTest
     @ParameterizedTest
     @CsvSource({
         "Installation Guide.png, installation-guide.png",
-        "GettingStarted.png, gettingstarted.png",
+        "GettingStarted.png, getting-started.png",
+        "XWikiAdminTab.PNG, xwiki-admin-tab.png",
         "présentation.png, presentation.png"
     })
     void checkWhenAttachmentStemIsNotKebabCase(String attachmentName, String expectedName)

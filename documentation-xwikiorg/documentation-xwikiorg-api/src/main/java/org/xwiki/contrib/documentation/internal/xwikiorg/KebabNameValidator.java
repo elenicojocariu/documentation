@@ -107,6 +107,12 @@ public final class KebabNameValidator
     private static final Pattern DASH_PATTERN = Pattern.compile("-+");
 
     /**
+     * The boundary between a lowercase letter and the uppercase letter that follows it, i.e. the start of a new
+     * word in a CamelCase name such as {@code AdminTab}.
+     */
+    private static final Pattern CAMEL_CASE_BOUNDARY_PATTERN = Pattern.compile("(?<=\\p{Ll})(?=\\p{Lu})");
+
+    /**
      * Anything that a kebab name cannot contain at all. Dots are excluded from this pattern because they are
      * legal between digits; {@link #ISOLATED_DOT_PATTERN} deals with the others.
      */
@@ -159,6 +165,21 @@ public final class KebabNameValidator
         result = NONKEBAB_PATTERN.matcher(result).replaceAll(REPLACEMENT_CHARACTER);
         result = ISOLATED_DOT_PATTERN.matcher(result).replaceAll(REPLACEMENT_CHARACTER);
         return trimHyphens(result);
+    }
+
+    /**
+     * Suggest the kebab-case name that should replace a name that isn't one. Unlike {@link #toKebab(String)}, the
+     * words of a CamelCase name are kept apart ({@code AdminTab} becomes {@code admin-tab}, not {@code admintab}),
+     * since the names to fix are often CamelCase ones. This step is deliberately not part of
+     * {@link #toKebab(String)}, whose rules follow {@code SlugEntityNameValidation}, which doesn't split such words.
+     *
+     * @param name the name to transform
+     * @return the kebab-case form of the name, with a hyphen between the words of a CamelCase name
+     * @since 1.23
+     */
+    public static String suggestKebab(String name)
+    {
+        return toKebab(CAMEL_CASE_BOUNDARY_PATTERN.matcher(name).replaceAll(REPLACEMENT_CHARACTER));
     }
 
     /**

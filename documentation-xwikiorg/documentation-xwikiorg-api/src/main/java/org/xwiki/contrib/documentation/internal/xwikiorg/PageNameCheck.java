@@ -62,7 +62,7 @@ public class PageNameCheck implements DocumentationCheck
             violations.add(new DocumentationViolation(
                 "Page name must follow the kebab-case naming convention "
                     + "(lowercase, hyphens instead of spaces or special characters).",
-                String.format(PAGE_NAME_CONTEXT, pageName, KebabNameValidator.toKebab(pageName)),
+                String.format(PAGE_NAME_CONTEXT, pageName, KebabNameValidator.suggestKebab(pageName)),
                 DocumentationViolationSeverity.ERROR));
             return violations;
         }
