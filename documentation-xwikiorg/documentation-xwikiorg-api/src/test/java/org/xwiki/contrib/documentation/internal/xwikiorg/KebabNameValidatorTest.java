@@ -147,6 +147,28 @@ class KebabNameValidatorTest
     }
 
     @Test
+    void toKebabDoesNotSplitCamelCase()
+    {
+        // Same as SlugEntityNameValidation: splitting CamelCase words is left to suggestKebab().
+        assertEquals("admintab", KebabNameValidator.toKebab("AdminTab"));
+    }
+
+    @Test
+    void suggestKebabSplitsCamelCase()
+    {
+        assertEquals("admin-tab", KebabNameValidator.suggestKebab("AdminTab"));
+        assertEquals("confirm-deletion", KebabNameValidator.suggestKebab("confirmDeletion"));
+        // An uppercase run stays one word, so that a name such as XWiki isn't cut in pieces.
+        assertEquals("xwiki-syntax", KebabNameValidator.suggestKebab("XWikiSyntax"));
+        assertEquals("html-macro", KebabNameValidator.suggestKebab("HTML Macro"));
+        // Accented letters are word boundaries too.
+        assertEquals("edition-avancee", KebabNameValidator.suggestKebab("ÉditionAvancée"));
+        // Names already in kebab-case, or holding no CamelCase word, are not affected.
+        assertEquals("admin-tab", KebabNameValidator.suggestKebab("Admin-Tab"));
+        assertEquals("release-1.2.3", KebabNameValidator.suggestKebab("Release 1.2.3"));
+    }
+
+    @Test
     void toKebabIsAlwaysAValidKebabName()
     {
         for (String name : List.of("Installation Guide", "getting.started", "getting_started", "--installation--",

@@ -99,7 +99,8 @@ class PageNameCheckTest
 
     @ParameterizedTest
     @CsvSource({
-        "GettingStarted, gettingstarted",
+        "GettingStarted, getting-started",
+        "ÉditionAvancée, edition-avancee",
         "getting.started, getting-started",
         "présentation, presentation"
     })

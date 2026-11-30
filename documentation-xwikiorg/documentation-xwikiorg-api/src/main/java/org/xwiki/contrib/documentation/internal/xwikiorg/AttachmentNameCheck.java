@@ -74,7 +74,7 @@ public class AttachmentNameCheck implements DocumentationCheck
                 "Attachment name must follow the kebab-case naming convention "
                     + "(lowercase, hyphens instead of spaces or special characters).",
                 String.format(ATTACHMENT_NAME_CONTEXT, filename,
-                    rename(filename, KebabNameValidator::toKebab)),
+                    rename(filename, KebabNameValidator::suggestKebab)),
                 DocumentationViolationSeverity.ERROR));
             return;
         }
