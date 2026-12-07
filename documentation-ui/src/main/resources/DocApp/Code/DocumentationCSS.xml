@@ -163,7 +163,7 @@ span.documentation-badge:hover {
 
 /* The summary of a page, set apart from the content by a band in the theme's primary colour. */
 .docapp-summary {
-  border-inline-start: 3px solid var(--brand-primary);
+  border-inline-start: 4px solid var(--brand-primary);
   padding-inline-start: .9em;
 }
 
